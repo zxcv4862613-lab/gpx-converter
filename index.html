@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#102a43">
+<title>座標轉 GPX｜iOS Safari</title>
+<style>
+:root{color-scheme:light;--navy:#102a43;--blue:#1769aa;--bg:#f3f6fa;--line:#d9e1ea;--muted:#62748a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#172b3a}
+main{max-width:620px;margin:0 auto;padding:24px 16px calc(32px + env(safe-area-inset-bottom))}
+header{background:var(--navy);color:#fff;padding:25px 20px;border-radius:20px;margin-bottom:18px}
+h1{font-size:23px;margin:0 0 7px}header p{margin:0;color:#d7e6f3;font-size:14px;line-height:1.5}
+.panel{background:#fff;border:1px solid var(--line);border-radius:16px;padding:18px;margin:14px 0;box-shadow:0 3px 12px #102a430a}
+label{display:block;font-weight:650;font-size:14px;margin:0 0 8px}
+input,textarea{width:100%;font:16px -apple-system,BlinkMacSystemFont,sans-serif;border:1px solid #c8d3df;border-radius:11px;padding:13px;background:#fff;color:#172b3a;outline:none}
+input:focus,textarea:focus{border-color:var(--blue);box-shadow:0 0 0 3px #1769aa20}
+textarea{min-height:190px;resize:vertical;line-height:1.65}
+.hint{font-size:13px;color:var(--muted);line-height:1.6;margin:8px 0 0}
+button{width:100%;border:0;border-radius:12px;padding:15px 16px;font-size:16px;font-weight:700;background:var(--blue);color:white;margin-top:12px;cursor:pointer}
+button.secondary{background:#eaf1f8;color:var(--navy);margin-top:9px}
+#status{font-size:14px;line-height:1.5;margin-top:12px;color:var(--muted);white-space:pre-wrap}
+#download{display:none;background:#13804a}
+small{color:var(--muted)}
+.footer{text-align:center;color:var(--muted);font-size:12px;margin-top:18px}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>座標轉 GPX</h1>
+<p>iPhone / iPad Safari 專用｜輸入十進位經緯度，一鍵產生 GPX 檔案</p>
+</header>
+<section class="panel">
+<label for="filename">檔案名稱</label>
+<input id="filename" value="my-waypoints" autocomplete="off" placeholder="例如：七股釣點">
+<p class="hint">下載後會產生 .gpx 檔，可儲存到「檔案」App。</p>
+</section>
+<section class="panel">
+<label for="coords">貼上座標（每行一個點）</label>
+<textarea id="coords" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="範例：&#10;23.145678,120.087654&#10;23.146200,120.088100,七股 1 號點&#10;&#10;格式：緯度,經度,名稱（名稱可省略）"></textarea>
+<p class="hint">支援逗號、空格或 Tab 分隔。每行格式：緯度,經度,名稱。緯度範圍 -90～90；經度範圍 -180～180。可一次貼上多筆。</p>
+<button id="convert">轉換並下載 GPX</button>
+<button class="secondary" id="sample" type="button">填入範例座標</button>
+<div id="status" role="status" aria-live="polite"></div>
+<button id="download" type="button">重新下載 GPX</button>
+</section>
+<div class="footer">座標只在你的裝置上處理，不會上傳到伺服器。</div>
+</main>
+<script>
+(function(){
+ const input=document.getElementById('coords'), status=document.getElementById('status');
+ const download=document.getElementById('download'); let lastBlob=null,lastName='waypoints.gpx';
+ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
+ function parse(){
+   const lines=input.value.split(/\r?\n/); const points=[],errors=[];
+   lines.forEach((raw,i)=>{
+     const line=raw.trim(); if(!line||line.startsWith('#'))return;
+     let parts=line.includes(',')?line.split(',').map(x=>x.trim()):line.split(/[\t ]+/).map(x=>x.trim());
+     if(parts.length<2||parts.length>3){errors.push('第 '+(i+1)+' 行：格式錯誤，請輸入 緯度,經度,名稱');return;}
+     const lat=Number(parts[0]),lon=Number(parts[1]);
+     if(parts[0]===''||parts[1]===''||!Number.isFinite(lat)||!Number.isFinite(lon)||lat < -90||lat > 90||lon < -180||lon > 180){
+       errors.push('第 '+(i+1)+' 行：經緯度不是有效的十進位座標');return;
+     }
+     points.push({lat,lon,name:parts[2]||('Waypoint '+(points.length+1))});
+   });
+   return {points,errors};
+ }
+ function makeFile(){
+   const {points,errors}=parse();
+   if(errors.length){status.textContent=errors.slice(0,8).join('\n')+(errors.length>8?'\n…另有 '+(errors.length-8)+' 個錯誤':'');status.style.color='#b42318';return;}
+   if(!points.length){status.textContent='請先輸入至少一筆座標。';status.style.color='#b42318';return;}
+   const name=(document.getElementById('filename').value.trim()||'waypoints').replace(/\.gpx$/i,'');
+   const waypoints=points.map(p=>'  <wpt lat="'+p.lat+'" lon="'+p.lon+'">\n    <name>'+esc(p.name)+'</name>\n  </wpt>').join('\n');
+   const xml='<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Safari GPX Coordinate Converter" xmlns="http://www.topografix.com/GPX/1/1" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.topografix.com/GPX/1/1 http://www.topografix.com/GPX/1/1/gpx.xsd">\n'+waypoints+'\n</gpx>\n';
+   lastBlob=new Blob([xml],{type:'application/gpx+xml;charset=utf-8'});lastName=name+'.gpx';
+   status.textContent='完成！已成功轉換 '+points.length+' 個座標點。';status.style.color='#13804a';
+   download.style.display='block'; save();
+ }
+ function save(){
+   if(!lastBlob)return;
+   const url=URL.createObjectURL(lastBlob),a=document.createElement('a');
+   a.href=url;a.download=lastName;a.style.display='none';document.body.appendChild(a);a.click();a.remove();
+   setTimeout(()=>URL.revokeObjectURL(url),1500);
+ }
+ document.getElementById('convert').addEventListener('click',makeFile);
+ download.addEventListener('click',save);
+ document.getElementById('sample').addEventListener('click',()=>{input.value='23.145678,120.087654\n23.146200,120.088100,七股 1 號點';status.textContent='已填入範例，按「轉換並下載 GPX」即可測試。';status.style.color='var(--muted)';});
+})();
+</script>
+</body>
+</html>
