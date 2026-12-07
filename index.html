@@ -34,7 +34,7 @@ small{color:var(--muted)}
 <section class="panel">
 <label for="filename">檔案名稱</label>
 <input id="filename" value="my-waypoints" autocomplete="off" placeholder="例如：七股釣點">
-<p class="hint">下載後會產生 .gpx 檔，可儲存到「檔案」App。</p>
+<p class="hint">轉換後會開啟 iOS 分享選單，選擇「儲存到檔案」即可自行指定資料夾。</p>
 </section>
 <section class="panel">
 <label for="coords">貼上座標（每行一個點）</label>
@@ -77,8 +77,20 @@ small{color:var(--muted)}
    status.textContent='完成！已成功轉換 '+points.length+' 個座標點。';status.style.color='#13804a';
    download.style.display='block'; save();
  }
- function save(){
+ async function save(){
    if(!lastBlob)return;
+   const file=new File([lastBlob],lastName,{type:'application/gpx+xml'});
+   if(navigator.share && navigator.canShare && navigator.canShare({files:[file]})){
+     try{
+       await navigator.share({files:[file],title:lastName});
+       status.textContent='已開啟分享選單，請選擇「儲存到檔案」並指定資料夾。';
+       status.style.color='#13804a';
+       return;
+     }catch(err){
+       if(err && err.name==='AbortError')return;
+       status.textContent='分享功能無法使用，改用瀏覽器下載。';
+     }
+   }
    const url=URL.createObjectURL(lastBlob),a=document.createElement('a');
    a.href=url;a.download=lastName;a.style.display='none';document.body.appendChild(a);a.click();a.remove();
    setTimeout(()=>URL.revokeObjectURL(url),1500);
